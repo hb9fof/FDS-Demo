@@ -38,7 +38,7 @@ async function actualiser(manuel=false){
  etat.textContent='Lecture du catalogue publié…'
  try{
  let data
- for(const url of ['https://api.github.com/repos/hb9fof/FDS-Demo/contents/catalogue.json','./catalogue.json']){
+ for(const url of ['./catalogue.json']){
  try{
  const r=await fetch(url,{cache:'no-store',headers:{Accept:'application/vnd.github.raw+json'},signal:AbortSignal.timeout(9000)})
  if(!r.ok)continue
@@ -49,11 +49,11 @@ async function actualiser(manuel=false){
  if(!data)throw Error()
  fiches=data.files.map(([id,n])=>[n,dossier+'/preview/pdf/'+id,n.replace(/50pc/i,'50 %')])
  afficher()
- etat.textContent=(manuel?'Catalogue rechargé · ':'')+(data.checked?'Dernière vérification kDrive le '+new Date(data.checked).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}):'Catalogue initial · '+fiches.length+' fiches') 
+ etat.textContent=(manuel?'Dernière liste publiée · ':'')+(data.checked?'Dernière vérification kDrive le '+new Date(data.checked).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}):'Catalogue initial · '+fiches.length+' fiches') 
  }catch{etat.textContent='Actualisation impossible. '+(fiches.length?'Liste précédente conservée.':'Ouvre le dossier kDrive ci-dessous.')}
  finally{bouton.disabled=false}
 }
 bouton.onclick=()=>actualiser(true)
-bouton.title='Relire la dernière liste publiée sur GitHub'
+bouton.title='Recharger la liste publiée chaque jour vers 6 h 15'
 actualiser()
 </script></html>
