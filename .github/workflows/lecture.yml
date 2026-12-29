@@ -1,21 +1,66 @@
-name: Vérifier la lecture publique kDrive
+name: Catalogue quotidien kDrive
 on:
+  schedule:
+    - cron: '15 6 * * *'
+      timezone: Europe/Zurich
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/lecture.yml']
+    branches: [main]
+    paths: ['index.html', '.github/workflows/lecture.yml']
 permissions:
   contents: read
+concurrency: publication-fds
 jobs:
-  lecture:
+  catalogue:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: |
+      - name: Lire et valider les PDF publics
+        run: |
+          mkdir public
+          cp index.html public/
           node --input-type=module <<'JS'
-          const r=await fetch('https://kdrive.infomaniak.com/3/app/2623877/share/ed64a7c3-0b3e-4a5a-abee-edcc11a9b770/files/7/files?limit=100',{headers:{Origin:'https://hb9fof.github.io'}})
-          const d=await r.json()
-          console.log('CATALOGUE',r.status,r.headers.get('access-control-allow-origin'),d.result,d.data?.length,d.has_more,d.data?.filter?.(x=>/\.pdf$/i.test(x.name)).length)
+          import fs from 'node:fs'
+          async function scan(){
+            const files=[],ids=new Set()
+            let cursor
+            for(let i=0;i<100;i++){
+              const url=new URL('https://kdrive.infomaniak.com/3/app/2623877/share/ed64a7c3-0b3e-4a5a-abee-edcc11a9b770/files/7/files?limit=100')
+              if(cursor)url.searchParams.set('cursor',cursor)
+              const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(30000)})
+              if(!r.ok)throw Error('HTTP '+r.status)
+              const d=await r.json()
+              if(d.result!=='success'||!Array.isArray(d.data)||typeof d.has_more!=='boolean')throw Error('Format inattendu')
+              for(const f of d.data){
+                if(typeof f.name!=='string')throw Error('Nom absent')
+                if(!/[.]pdf$/i.test(f.name)||f.type==='dir')continue
+                if(!Number.isSafeInteger(f.id)||f.id<=0||ids.has(f.id))throw Error('Identifiant incorrect')
+                ids.add(f.id)
+                files.push([f.id,f.name.slice(0,-4).replaceAll('_',' ')])
+              }
+              if(!d.has_more&&files.length)return files.sort((a,b)=>a[1].localeCompare(b[1],'fr'))
+              if(!d.has_more||!d.cursor||cursor===d.cursor)throw Error('Liste vide ou incomplète')
+              cursor=d.cursor
+            }
+            throw Error('Pagination excessive')
+          }
+          const files=await scan()
+          if(JSON.stringify(files)!==JSON.stringify(await scan()))throw Error('Relevés différents')
+          fs.writeFileSync('public/catalogue.json',JSON.stringify({files,checked:new Date().toISOString()}))
+          console.log(files.length+' PDF')
           JS
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+  publication:
+    needs: catalogue
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
