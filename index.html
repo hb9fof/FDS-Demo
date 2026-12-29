@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fiches de données de sécurité</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f8fa;color:#152e44;font:16px system-ui,sans-serif;border-top:5px solid #08796e;min-height:100vh}main{width:min(680px,90%);margin:clamp(65px,17vh,200px) auto;text-align:center}svg{vertical-align:middle}b{color:#08796e;letter-spacing:2px}h1{font-size:clamp(29px,5vw,42px);line-height:1.13;letter-spacing:-.045em;margin:20px 0 34px}label{display:flex;align-items:center;gap:14px;background:white;border:1px solid #c4d0da;border-radius:15px;padding:0 19px;box-shadow:0 6px 20px #1738530a;color:#08796e}label:focus-within{outline:2px solid #08796e}input{font:inherit;color:inherit;width:100%;min-width:0;height:64px;border:0;outline:none;background:transparent}p{color:#536778;font-size:15px;margin:24px 0}a{display:flex;text-align:left;align-items:center;gap:15px;padding:19px 8px;color:inherit;text-decoration:none;border-bottom:1px solid #dae2e9;overflow-wrap:anywhere}a:hover{background:white}section a:before{content:'PDF';color:#a43928;font:bold 12px system-ui;background:#ffeae5;padding:6px;border-radius:5px}a:after{content:'↗';margin-left:auto;color:#08796e}
+</style>
+<main>
+<b><svg width="34" height="40" viewBox="0 0 34 40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 2h17l11 11v25H3zM20 2v11h11"/><path d="M17 18v14M10 25h14" stroke-width="4"/></svg> FDS</b>
+<h1>Fiches de données de sécurité</h1>
+<label><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l7 7"/></svg><input type="search" aria-label="Rechercher une fiche" placeholder="Produit, fournisseur ou référence…" autocomplete="off"></label>
+<button style="border:1px solid #08796e;color:#076a61;background:white;padding:12px 18px;border-radius:24px;margin:20px 0 8px;font:600 15px system-ui;cursor:pointer">↻ Actualiser le catalogue</button><div aria-live="polite" style="font-size:14px;color:#536778" id="etat"></div><p role="status"></p><section></section><a style="font-size:14px;color:#08796e" href="https://kdrive.infomaniak.com/app/share/2623877/ed64a7c3-0b3e-4a5a-abee-edcc11a9b770" target="_blank" rel="noopener">Voir le dossier complet sur kDrive</a></main>
+<script>
+let fiches=[]
+const dossier="https://kdrive.infomaniak.com/app/share/2623877/ed64a7c3-0b3e-4a5a-abee-edcc11a9b770/files/7"
+
+const champ=document.querySelector('input'), liste=document.querySelector('section'), info=document.querySelector('p')
+const cle=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'')
+function afficher(){
+ liste.replaceChildren()
+ if(typeof fiches==='undefined'||!fiches.length){info.textContent='Catalogue kDrive en attente de connexion.';return}
+ const mots=champ.value.split(/\s+/).map(cle).filter(Boolean)
+ const resultats=fiches.filter(([nom,url,alias=''])=>mots.every(m=>cle(nom+' '+alias).includes(m)))
+ info.textContent=resultats.length?resultats.length+(resultats.length===1?' fiche':' fiches'):'Aucune fiche trouvée. Vérifiez le nom ou la référence.'
+ for(const [nom,url] of resultats){
+ const a=document.createElement('a')
+ a.href=url
+ if(a.protocol!=='https:')continue
+ a.textContent=nom;a.target='_blank';a.rel='noopener noreferrer';liste.append(a)
+ }
+}
+champ.oninput=afficher
+afficher()
+
+
+const bouton=document.querySelector('button'),etat=document.querySelector('#etat')
+async function actualiser(manuel=false){
+ bouton.disabled=true
+ etat.textContent='Lecture du catalogue publié…'
+ try{
+ let data
+ for(const url of ['https://api.github.com/repos/hb9fof/FDS-Demo/contents/catalogue.json','./catalogue.json']){
+ try{
+ const r=await fetch(url,{cache:'no-store',headers:{Accept:'application/vnd.github.raw+json'},signal:AbortSignal.timeout(9000)})
+ if(!r.ok)continue
+ const d=await r.json()
+ if(d.files?.length&&d.files.every(([id,n])=>Number.isSafeInteger(id)&&typeof n==='string')){data=d;break}
+ }catch{}
+ }
+ if(!data)throw Error()
+ fiches=data.files.map(([id,n])=>[n,dossier+'/preview/pdf/'+id,n.replace(/50pc/i,'50 %')])
+ afficher()
+ etat.textContent=(manuel?'Catalogue rechargé · ':'')+(data.checked?'Dernière vérification kDrive le '+new Date(data.checked).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}):'Catalogue initial · '+fiches.length+' fiches') 
+ }catch{etat.textContent='Actualisation impossible. '+(fiches.length?'Liste précédente conservée.':'Ouvre le dossier kDrive ci-dessous.')}
+ finally{bouton.disabled=false}
+}
+bouton.onclick=()=>actualiser(true)
+bouton.title='Relire la dernière liste publiée sur GitHub'
+actualiser()
+</script></html>
