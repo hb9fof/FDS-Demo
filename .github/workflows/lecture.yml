@@ -1,6 +1,8 @@
 name: Catalogue quotidien kDrive
 on:
   schedule:
+    - cron: '37 4 * * *'
+      timezone: Europe/Zurich
     - cron: '15 6 * * *'
       timezone: Europe/Zurich
   workflow_dispatch:
